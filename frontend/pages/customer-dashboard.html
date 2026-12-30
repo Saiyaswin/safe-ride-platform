@@ -1,0 +1,424 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Customer Dashboard | Safe Ride</title>
+
+    <!-- Existing Safe Ride styles -->
+    <link rel="stylesheet" href="../css/style.css">
+
+    <!-- Dashboard styles -->
+    <link rel="stylesheet" href="../css/dashboard.css">
+
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+</head>
+
+<body class="dashboard-page">
+
+    <div class="dashboard-layout">
+
+        <!-- SIDEBAR -->
+        <aside class="dashboard-sidebar" id="dashboardSidebar">
+
+            <div class="dashboard-logo">
+                <div class="logo-icon">S</div>
+                <span>SAFE RIDE</span>
+            </div>
+
+            <div class="sidebar-user">
+                <div class="user-avatar" id="sidebarAvatar">C</div>
+                <div>
+                    <h3 id="sidebarUserName">Customer</h3>
+                    <p>Customer Account</p>
+                </div>
+            </div>
+
+            <nav class="sidebar-navigation">
+
+                <p class="sidebar-label">MAIN MENU</p>
+
+                <a href="#overview" class="sidebar-link active">
+                    <i data-lucide="layout-dashboard"></i>
+                    <span>Dashboard</span>
+                </a>
+
+                <a href="#bookings" class="sidebar-link">
+                    <i data-lucide="calendar-days"></i>
+                    <span>My Bookings</span>
+                </a>
+
+                <a href="#ride" class="sidebar-link">
+                    <i data-lucide="car-front"></i>
+                    <span>Book a Ride</span>
+                </a>
+
+                <a href="#parcel" class="sidebar-link">
+                    <i data-lucide="package"></i>
+                    <span>Parcel Delivery</span>
+                </a>
+
+                <a href="#food" class="sidebar-link">
+                    <i data-lucide="utensils"></i>
+                    <span>Food Orders</span>
+                </a>
+
+                <p class="sidebar-label">ACCOUNT</p>
+
+                <a href="#wallet" class="sidebar-link">
+                    <i data-lucide="wallet"></i>
+                    <span>My Wallet</span>
+                </a>
+
+                <a href="#profile" class="sidebar-link">
+                    <i data-lucide="user-round"></i>
+                    <span>My Profile</span>
+                </a>
+
+                <a href="#notifications" class="sidebar-link">
+                    <i data-lucide="bell"></i>
+                    <span>Notifications</span>
+                </a>
+
+            </nav>
+
+            <div class="sidebar-bottom">
+                <button class="logout-button" id="logoutButton">
+                    <i data-lucide="log-out"></i>
+                    <span>Logout</span>
+                </button>
+            </div>
+
+        </aside>
+
+
+        <!-- MAIN CONTENT -->
+        <main class="dashboard-main">
+
+            <!-- TOP NAVIGATION -->
+            <header class="dashboard-header">
+
+                <div class="header-left">
+                    <button class="menu-toggle" id="menuToggle">
+                        <i data-lucide="menu"></i>
+                    </button>
+
+                    <div>
+                        <p class="header-subtitle">CUSTOMER PORTAL</p>
+                        <h2>My Dashboard</h2>
+                    </div>
+                </div>
+
+                <div class="header-right">
+
+                    <button class="notification-button" id="headerNotification">
+                        <i data-lucide="bell"></i>
+                    </button>
+
+                    <div class="header-user">
+                        <div class="user-avatar" id="headerAvatar">C</div>
+                        <div>
+                            <h4 id="headerUserName">Customer</h4>
+                            <p>Welcome back!</p>
+                        </div>
+                    </div>
+
+                </div>
+
+            </header>
+
+
+            <!-- DASHBOARD CONTENT -->
+            <section class="dashboard-content" id="overview">
+
+                <!-- WELCOME SECTION -->
+                <div class="welcome-section">
+
+                    <div>
+                        <p class="welcome-tag">YOUR JOURNEY, YOUR RESPONSIBILITY</p>
+
+                        <h1>
+                            Welcome back,
+                            <span id="welcomeUserName">Customer</span>!
+                        </h1>
+
+                        <p>
+                            Where would you like to go today?
+                            Your next journey starts here.
+                        </p>
+                    </div>
+
+                    <div class="welcome-decoration">
+                        <i data-lucide="map-pinned"></i>
+                    </div>
+
+                </div>
+
+
+                <!-- QUICK SERVICE CARDS -->
+                <section class="services-section">
+
+                    <div class="section-heading">
+                        <div>
+                            <h2>Our Services</h2>
+                            <p>Everything you need, all in one place.</p>
+                        </div>
+                    </div>
+
+                    <div class="service-grid">
+
+                        <!-- RIDE -->
+                        <article class="service-card ride-card" id="ride">
+
+                            <div class="service-icon">
+                                <i data-lucide="car-front"></i>
+                            </div>
+
+                            <span class="service-number">01</span>
+
+                            <h3>Book a Ride</h3>
+
+                            <p>
+                                Travel comfortably with Bike, Auto
+                                and Car services.
+                            </p>
+
+                            <a href="#ride" class="service-action">
+                                Book Now
+                                <i data-lucide="arrow-up-right"></i>
+                            </a>
+
+                        </article>
+
+
+                        <!-- PARCEL -->
+                        <article class="service-card parcel-card" id="parcel">
+
+                            <div class="service-icon">
+                                <i data-lucide="package"></i>
+                            </div>
+
+                            <span class="service-number">02</span>
+
+                            <h3>Parcel Delivery</h3>
+
+                            <p>
+                                Send packages safely and conveniently
+                                across your city.
+                            </p>
+
+                            <a href="#parcel" class="service-action">
+                                Send Parcel
+                                <i data-lucide="arrow-up-right"></i>
+                            </a>
+
+                        </article>
+
+
+                        <!-- FOOD -->
+                        <article class="service-card food-card" id="food">
+
+                            <div class="service-icon">
+                                <i data-lucide="utensils"></i>
+                            </div>
+
+                            <span class="service-number">03</span>
+
+                            <h3>Food Delivery</h3>
+
+                            <p>
+                                Discover your favourite meals and
+                                get them delivered.
+                            </p>
+
+                            <a href="#food" class="service-action">
+                                Order Food
+                                <i data-lucide="arrow-up-right"></i>
+                            </a>
+
+                        </article>
+
+                    </div>
+
+                </section>
+
+
+                <!-- ACCOUNT OVERVIEW -->
+                <section class="overview-section">
+
+                    <div class="section-heading">
+                        <div>
+                            <h2>Account Overview</h2>
+                            <p>Your Safe Ride account at a glance.</p>
+                        </div>
+                    </div>
+
+                    <div class="overview-grid">
+
+                        <div class="overview-card">
+                            <div class="overview-icon purple">
+                                <i data-lucide="calendar-check"></i>
+                            </div>
+
+                            <div>
+                                <p>Total Bookings</p>
+                                <h3 id="totalBookings">--</h3>
+                            </div>
+                        </div>
+
+
+                        <div class="overview-card" id="wallet">
+
+                            <div class="overview-icon blue">
+                                <i data-lucide="wallet"></i>
+                            </div>
+
+                            <div>
+                                <p>Wallet Balance</p>
+                                <h3 id="walletBalance">₹ --</h3>
+                            </div>
+
+                        </div>
+
+
+                        <div class="overview-card">
+
+                            <div class="overview-icon green">
+                                <i data-lucide="check-circle"></i>
+                            </div>
+
+                            <div>
+                                <p>Completed Trips</p>
+                                <h3 id="completedTrips">--</h3>
+                            </div>
+
+                        </div>
+
+                    </div>
+
+                </section>
+
+
+                <!-- RECENT BOOKINGS -->
+                <section class="bookings-section" id="bookings">
+
+                    <div class="section-heading">
+
+                        <div>
+                            <h2>Recent Bookings</h2>
+                            <p>Keep track of your recent activities.</p>
+                        </div>
+
+                        <a href="#bookings" class="view-all-link">
+                            View All
+                            <i data-lucide="arrow-right"></i>
+                        </a>
+
+                    </div>
+
+                    <div class="booking-table-container">
+
+                        <table class="booking-table">
+
+                            <thead>
+                                <tr>
+                                    <th>Booking ID</th>
+                                    <th>Service</th>
+                                    <th>Date</th>
+                                    <th>Status</th>
+                                    <th>Amount</th>
+                                </tr>
+                            </thead>
+
+                            <tbody id="recentBookingsBody">
+
+                                <tr>
+                                    <td colspan="5" class="empty-bookings">
+                                        Your recent bookings will appear here.
+                                    </td>
+                                </tr>
+
+                            </tbody>
+
+                        </table>
+
+                    </div>
+
+                </section>
+
+
+                <!-- PROFILE SECTION -->
+                <section class="profile-section" id="profile">
+
+                    <div class="section-heading">
+                        <div>
+                            <h2>My Profile</h2>
+                            <p>Your registered account information.</p>
+                        </div>
+                    </div>
+
+                    <div class="profile-card">
+
+                        <div class="profile-avatar" id="profileAvatar">C</div>
+
+                        <div class="profile-details">
+
+                            <div>
+                                <span>Full Name</span>
+                                <h4 id="profileName">Loading...</h4>
+                            </div>
+
+                            <div>
+                                <span>Email Address</span>
+                                <h4 id="profileEmail">Loading...</h4>
+                            </div>
+
+                            <div>
+                                <span>Phone Number</span>
+                                <h4 id="profilePhone">Loading...</h4>
+                            </div>
+
+                            <div>
+                                <span>Address</span>
+                                <h4 id="profileAddress">Loading...</h4>
+                            </div>
+
+                        </div>
+
+                    </div>
+
+                </section>
+
+
+                <!-- FOOTER -->
+                <footer class="dashboard-footer">
+
+                    <p>
+                        © 2026 Safe Ride. All rights reserved.
+                    </p>
+
+                    <p>
+                        One Platform. Every Journey.
+                    </p>
+
+                </footer>
+
+            </section>
+
+        </main>
+
+    </div>
+
+
+    <!-- DASHBOARD JAVASCRIPT -->
+    <script>
+        lucide.createIcons();
+    </script>
+
+    <script src="../js/dashboard.js"></script>
+
+</body>
+</html>

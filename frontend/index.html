@@ -1,0 +1,716 @@
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <meta name="description"
+        content="Safe Ride - Your trusted platform for rides, food and deliveries.">
+
+    <title>Safe Ride | Move Smarter. Live Better.</title>
+
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Outfit:wght@400;500;600;700;800&display=swap"
+        rel="stylesheet">
+
+    <!-- Leaflet Map CSS -->
+    <link rel="stylesheet"
+        href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+
+    <!-- Main CSS -->
+    <link rel="stylesheet" href="css/style.css">
+
+</head>
+
+<body>
+
+    <!-- BACKGROUND EFFECTS -->
+    <div class="background-effects">
+        <div class="glow glow-one"></div>
+        <div class="glow glow-two"></div>
+        <div class="glow glow-three"></div>
+    </div>
+
+
+    <!-- NAVBAR -->
+    <header class="navbar">
+
+        <div class="nav-container">
+
+            <a href="#" class="logo">
+                <span class="logo-icon">S</span>
+
+                <span>
+                    SAFE<span class="logo-highlight">RIDE</span>
+                </span>
+            </a>
+
+
+            <nav class="nav-links" id="navLinks">
+
+                <a href="#home" class="nav-link active">
+                    Home
+                </a>
+
+                <a href="#services" class="nav-link">
+                    Services
+                </a>
+
+                <a href="#about" class="nav-link">
+                    About Us
+                </a>
+
+                <a href="#partners" class="nav-link">
+                    Become a Partner
+                </a>
+
+            </nav>
+
+
+            <div class="nav-actions">
+
+                <a href="customer-login.html" class="login-btn">
+                    Login
+                </a>
+
+                <a href="customer-register.html" class="nav-cta">
+                    Get Started <span>↗</span>
+                </a>
+
+            </div>
+
+
+            <button class="menu-toggle"
+                id="menuToggle"
+                aria-label="Toggle navigation"
+                aria-expanded="false">
+
+                ☰
+
+            </button>
+
+        </div>
+
+    </header>
+
+
+    <!-- MAIN CONTENT -->
+    <main>
+
+
+        <!-- HERO SECTION -->
+        <section class="hero-section" id="home">
+
+            <div class="hero-container">
+
+
+                <!-- HERO CONTENT -->
+                <div class="hero-content">
+
+                    <div class="hero-badge">
+
+                        <span class="status-dot"></span>
+
+                        YOUR JOURNEY, OUR RESPONSIBILITY
+
+                    </div>
+
+
+                    <h1 class="hero-title">
+
+                        Move Smarter.
+
+                        <span class="gradient-text">
+                            Live Better.
+                        </span>
+
+                    </h1>
+
+
+                    <p class="hero-description">
+
+                        Your city, your journey, your choice.
+                        Experience seamless rides, quick deliveries
+                        and delicious food – all in one place.
+
+                    </p>
+
+
+                    <!-- BOOKING PANEL -->
+                    <div class="booking-panel">
+
+
+                        <!-- SERVICE TABS -->
+                        <div class="service-tabs">
+
+                            <button type="button"
+                                class="service-tab active"
+                                data-service="ride">
+
+                                <span class="tab-icon">🚗</span>
+                                Ride
+
+                            </button>
+
+
+                            <button type="button"
+                                class="service-tab"
+                                data-service="delivery">
+
+                                <span class="tab-icon">📦</span>
+                                Delivery
+
+                            </button>
+
+
+                            <button type="button"
+                                class="service-tab"
+                                data-service="food">
+
+                                <span class="tab-icon">🍔</span>
+                                Food
+
+                            </button>
+
+                        </div>
+
+
+                        <!-- BOOKING FORM -->
+                        <div class="booking-form">
+
+
+                            <!-- PICKUP LOCATION -->
+                            <div class="location-field">
+
+                                <span class="location-icon pickup-icon">
+                                    ●
+                                </span>
+
+                                <div class="field-content">
+
+                                    <label for="pickup">
+                                        PICKUP LOCATION
+                                    </label>
+
+                                    <input
+                                        type="text"
+                                        id="pickup"
+                                        placeholder="Enter pickup location"
+                                        autocomplete="off">
+
+                                </div>
+
+                            </div>
+
+
+                            <div class="location-connector">
+                                <span></span>
+                            </div>
+
+
+                            <!-- DROP LOCATION -->
+                            <div class="location-field">
+
+                                <span class="location-icon drop-icon">
+                                    ●
+                                </span>
+
+                                <div class="field-content">
+
+                                    <label for="dropoff">
+                                        DROP-OFF LOCATION
+                                    </label>
+
+                                    <input
+                                        type="text"
+                                        id="dropoff"
+                                        placeholder="Where do you want to go?"
+                                        autocomplete="off">
+
+                                </div>
+
+                            </div>
+
+
+                            <div class="booking-divider"></div>
+
+
+                            <!-- CITY AND PRICE -->
+                            <div class="booking-bottom">
+
+
+                                <button type="button"
+                                    class="city-selector"
+                                    id="changeCity">
+
+                                    <span>📍</span>
+
+                                    <span>
+
+                                        <small>YOUR CITY</small>
+
+                                        <strong id="selectedCity">
+                                            Bengaluru
+                                        </strong>
+
+                                    </span>
+
+                                    <span class="dropdown-arrow">
+                                        ⌄
+                                    </span>
+
+                                </button>
+
+
+                                <button type="button"
+                                    class="price-btn"
+                                    id="seePrices">
+
+                                    <span class="price-btn-text">
+                                        See Prices
+                                    </span>
+
+                                    <span class="price-arrow">
+                                        →
+                                    </span>
+
+                                </button>
+
+                            </div>
+
+                        </div>
+
+                    </div>
+                    <!-- END BOOKING PANEL -->
+
+
+                    <!-- MAP SECTION -->
+                    <div class="map-section">
+
+
+                        <div class="map-heading">
+
+                            <div>
+
+                                <span class="section-tag">
+                                    LIVE MAP
+                                </span>
+
+                                <h3>
+                                    Select Your Locations
+                                </h3>
+
+                                <p>
+                                    Choose pickup or drop-off and select
+                                    a location on the map.
+                                </p>
+
+                            </div>
+
+
+                            <button type="button"
+                                id="locateMeBtn"
+                                class="locate-btn">
+
+                                ◎ Use My Location
+
+                            </button>
+
+                        </div>
+
+
+                        <!-- MAP LOCATION SELECTOR -->
+                        <div class="map-selection-controls">
+
+                            <button type="button"
+                                id="selectPickupBtn"
+                                class="map-select-btn active">
+
+                                <span>●</span>
+                                Select Pickup
+
+                            </button>
+
+
+                            <button type="button"
+                                id="selectDropoffBtn"
+                                class="map-select-btn">
+
+                                <span>●</span>
+                                Select Drop-off
+
+                            </button>
+
+                        </div>
+
+
+                        <!-- OPENSTREETMAP CONTAINER -->
+                        <div id="safeRideMap"
+                            aria-label="Interactive OpenStreetMap">
+
+                        </div>
+
+
+                        <!-- MAP STATUS -->
+                        <p id="mapStatus" role="status">
+
+                            Select Pickup or Drop-off, then tap the map.
+
+                        </p>
+
+
+                    </div>
+                    <!-- END MAP SECTION -->
+
+
+                    <!-- TRUST INDICATORS -->
+                    <div class="hero-trust">
+
+                        <div class="trust-item">
+
+                            <span class="trust-icon">✦</span>
+
+                            <span>Easy Booking</span>
+
+                        </div>
+
+
+                        <div class="trust-item">
+
+                            <span class="trust-icon">✓</span>
+
+                            <span>Reliable Service</span>
+
+                        </div>
+
+
+                        <div class="trust-item">
+
+                            <span class="trust-icon">♧</span>
+
+                            <span>Safe Journeys</span>
+
+                        </div>
+
+                    </div>
+
+                </div>
+                <!-- END HERO CONTENT -->
+
+
+                <!-- HERO VISUAL -->
+                <div class="hero-visual">
+
+                    <div class="visual-glow"></div>
+
+                    <div class="visual-orbit orbit-one"></div>
+
+                    <div class="visual-orbit orbit-two"></div>
+
+
+                    <!-- FLOATING TOP CARD -->
+                    <div class="floating-card floating-top">
+
+                        <span class="floating-icon">✦</span>
+
+                        <div>
+
+                            <strong>Smart Mobility</strong>
+
+                            <small>Everything in one place</small>
+
+                        </div>
+
+                    </div>
+
+
+                    <!-- CITY SCENE -->
+                    <div class="city-scene">
+
+                        <div class="scene-sun"></div>
+
+                        <div class="city-building building-one"></div>
+
+                        <div class="city-building building-two"></div>
+
+                        <div class="city-building building-three"></div>
+
+                        <div class="city-building building-four"></div>
+
+
+                        <!-- ROAD -->
+                        <div class="scene-road">
+
+                            <div class="road-line"></div>
+
+
+                            <!-- CAR -->
+                            <div class="car">
+
+                                <div class="car-shadow"></div>
+
+                                <div class="car-body">
+
+                                    <div class="car-window"></div>
+
+                                    <div class="car-window rear-window"></div>
+
+                                    <div class="car-door-line"></div>
+
+                                    <div class="car-light"></div>
+
+                                </div>
+
+
+                                <div class="car-wheel wheel-left"></div>
+
+                                <div class="car-wheel wheel-right"></div>
+
+                            </div>
+
+                        </div>
+
+
+                        <div class="passenger-symbol">
+
+                            <span>👨‍💼</span>
+
+                        </div>
+
+                    </div>
+
+
+                    <!-- FLOATING BOTTOM CARD -->
+                    <div class="floating-card floating-bottom">
+
+                        <div class="success-icon">
+                            ✓
+                        </div>
+
+                        <div>
+
+                            <strong>Your ride awaits!</strong>
+
+                            <small>Let's get moving</small>
+
+                        </div>
+
+                    </div>
+
+
+                    <div class="visual-caption">
+
+                        <span></span>
+
+                        MOVING YOUR WORLD FORWARD
+
+                    </div>
+
+                </div>
+                <!-- END HERO VISUAL -->
+
+
+            </div>
+
+        </section>
+        <!-- END HERO SECTION -->
+
+
+        <!-- SERVICES SECTION -->
+        <section class="services-section" id="services">
+
+
+            <div class="section-heading">
+
+                <span class="section-tag">
+                    WHAT WE OFFER
+                </span>
+
+                <h2>
+
+                    One Platform.
+
+                    <span class="gradient-text">
+                        Multiple Services.
+                    </span>
+
+                </h2>
+
+                <p>
+                    Everything you need to move, deliver and enjoy.
+                </p>
+
+            </div>
+
+
+            <div class="services-grid">
+
+
+                <!-- RIDE -->
+                <div class="service-card">
+
+                    <div class="service-card-icon">
+                        🚗
+                    </div>
+
+                    <h3>Ride</h3>
+
+                    <p>
+                        Travel comfortably with convenient and reliable
+                        ride services.
+                    </p>
+
+                    <a href="#home">
+                        Book a Ride →
+                    </a>
+
+                </div>
+
+
+                <!-- DELIVERY -->
+                <div class="service-card">
+
+                    <div class="service-card-icon">
+                        📦
+                    </div>
+
+                    <h3>Delivery</h3>
+
+                    <p>
+                        Send packages and essentials with convenient
+                        delivery services.
+                    </p>
+
+                    <a href="#home">
+                        Send a Package →
+                    </a>
+
+                </div>
+
+
+                <!-- FOOD -->
+                <div class="service-card">
+
+                    <div class="service-card-icon">
+                        🍔
+                    </div>
+
+                    <h3>Food</h3>
+
+                    <p>
+                        Discover food and get your favourite meals
+                        delivered.
+                    </p>
+
+                    <a href="#home">
+                        Explore Food →
+                    </a>
+
+                </div>
+
+
+            </div>
+
+        </section>
+        <!-- END SERVICES SECTION -->
+
+
+        <!-- PARTNER SECTION -->
+        <section class="partner-section" id="partners">
+
+
+            <div class="partner-content">
+
+                <span class="section-tag">
+                    GROW WITH SAFE RIDE
+                </span>
+
+
+                <h2>
+
+                    Drive Your Future.
+
+                    <span class="gradient-text">
+                        Become a Partner.
+                    </span>
+
+                </h2>
+
+
+                <p>
+
+                    Join the Safe Ride community and become part
+                    of our growing mobility and delivery network.
+
+                </p>
+
+
+                <a href="partner-login.html"
+                    class="partner-btn">
+
+                    Join as Partner →
+
+                </a>
+
+            </div>
+
+        </section>
+        <!-- END PARTNER SECTION -->
+
+
+    </main>
+    <!-- END MAIN CONTENT -->
+
+
+    <!-- FOOTER -->
+    <footer class="footer" id="about">
+
+
+        <div class="footer-content">
+
+
+            <a href="#" class="logo">
+
+                <span class="logo-icon">
+                    S
+                </span>
+
+                <span>
+                    SAFE<span class="logo-highlight">RIDE</span>
+                </span>
+
+            </a>
+
+
+            <p>
+                Move smarter. Live better. Travel safer.
+            </p>
+
+
+            <span class="copyright">
+                © 2026 Safe Ride. All rights reserved.
+            </span>
+
+
+        </div>
+
+    </footer>
+    <!-- END FOOTER -->
+
+
+    <!-- LEAFLET MAP JAVASCRIPT -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+
+    <!-- SAFE RIDE MAIN JAVASCRIPT -->
+    <script src="js/app.js"></script>
+
+
+</body>
+
+</html>

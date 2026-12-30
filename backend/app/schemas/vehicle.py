@@ -1,5 +1,7 @@
 
-from pydantic import BaseModel, Field, ConfigDict
+import re
+
+from pydantic import BaseModel, Field, ConfigDict, field_validator
 from typing import Literal
 
 
@@ -16,7 +18,20 @@ class VehicleRegister(BaseModel):
         max_length=100
     )
 
-    capacity: int = Field(default=1, ge=1)
+    capacity: int = Field(
+        default=1,
+        ge=1
+    )
+
+    @field_validator("vehicle_rto_number")
+    @classmethod
+    def validate_rto_number(cls, value: str) -> str:
+        value = value.strip().upper()
+
+        if not re.fullmatch(r"[A-Z0-9 -]+", value):
+            raise ValueError("Invalid vehicle registration number")
+
+        return value
 
 
 class VehicleUpdate(BaseModel):
@@ -44,3 +59,16 @@ class VehicleUpdate(BaseModel):
         default=None,
         ge=1
     )
+
+    @field_validator("vehicle_rto_number")
+    @classmethod
+    def validate_rto_number(cls, value: str | None) -> str | None:
+        if value is None:
+            return value
+
+        value = value.strip().upper()
+
+        if not re.fullmatch(r"[A-Z0-9 -]+", value):
+            raise ValueError("Invalid vehicle registration number")
+
+        return value

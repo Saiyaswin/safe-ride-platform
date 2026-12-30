@@ -1,10 +1,12 @@
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from pwdlib import PasswordHash
 
 from app.database import get_db
+from app.core.dependencies import get_current_user
+
 from app.models.user import User
 from app.models.booking import Booking
 from app.models.partner import Partner
@@ -14,26 +16,29 @@ from app.models.food_order import FoodOrder, FoodOrderItem
 from app.models.restaurant import Restaurant
 from app.models.menu_item import MenuItem
 from app.models.service import Service
-from app.schemas.auth import ChangePasswordRequest
 from app.models.payment import Payment
-from app.schemas.user import UserRegister, UserResponse, UserProfileUpdate
 from app.models.customer_wallet import CustomerWallet
+from app.models.notification import Notification
+
+from app.schemas.auth import ChangePasswordRequest
+from app.schemas.user import UserRegister, UserResponse, UserProfileUpdate
+from app.services.otp_service import create_and_send_email_otp
+
 
 router = APIRouter(prefix="/users", tags=["Users"])
 
 password_hash = PasswordHash.recommended()
 
 
+
 @router.post(
     "/register",
-    response_model=UserResponse,
     status_code=status.HTTP_201_CREATED
 )
 def register_user(
     user_data: UserRegister,
     db: Session = Depends(get_db)
 ):
-    # Check whether email or phone already exists
     existing_user = db.query(User).filter(
         (User.email == user_data.email) |
         (User.phone == user_data.phone)
@@ -45,26 +50,22 @@ def register_user(
             detail="Email or phone number already registered"
         )
 
-    # Hash the password
     hashed_password = password_hash.hash(user_data.password)
 
-    # Create new customer
     new_user = User(
         name=user_data.name,
         email=user_data.email,
         phone=user_data.phone,
         password_hash=hashed_password,
         role="customer",
-        address=user_data.address
+        address=user_data.address,
+        email_verified=False
     )
 
-    
     try:
-        # Save the customer first to generate user_id
         db.add(new_user)
         db.flush()
 
-        # Automatically create customer wallet
         new_wallet = CustomerWallet(
             user_id=new_user.user_id,
             balance=0.00
@@ -72,9 +73,30 @@ def register_user(
 
         db.add(new_wallet)
 
-        # Save customer and wallet together
-        db.commit()
+        # Create and send email verification OTP
+        create_and_send_email_otp(
+            db=db,
+            user=new_user
+        )
+
         db.refresh(new_user)
+
+    except ValueError as error:
+        db.rollback()
+        raise HTTPException(
+            status_code=429,
+            detail=str(error)
+        )
+
+    except RuntimeError:
+        db.rollback()
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "Unable to send verification email. "
+                "Please try again later."
+            )
+        )
 
     except IntegrityError:
         db.rollback()
@@ -83,11 +105,25 @@ def register_user(
             detail="Email or phone number already registered"
         )
 
+    except SQLAlchemyError:
+        db.rollback()
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to complete registration. Please try again."
+        )
 
-    return new_user
+    return {
+        "message": (
+            "Registration successful. Please verify your email "
+            "using the OTP sent to your inbox."
+        ),
+        "user_id": new_user.user_id,
+        "name": new_user.name,
+        "email": new_user.email,
+        "role": new_user.role,
+        "email_verified": new_user.email_verified
+    }
 
-
-from app.core.dependencies import get_current_user
 
 @router.get("/me", response_model=UserResponse)
 def get_my_profile(
@@ -96,14 +132,11 @@ def get_my_profile(
     return current_user
 
 
-
-
 @router.get("/my-bookings")
 def get_my_bookings(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    # Only customers can view their bookings
     if current_user.role != "customer":
         raise HTTPException(
             status_code=403,
@@ -120,15 +153,12 @@ def get_my_bookings(
     result = []
 
     for booking in bookings:
-
-        # Get service name
         service = db.query(Service).filter(
             Service.service_id == booking.service_id
         ).first()
 
         service_name = service.service_name if service else "Unknown Service"
 
-        # Get partner details
         partner_details = None
 
         if booking.partner_id is not None:
@@ -147,7 +177,6 @@ def get_my_bookings(
                     "current_location": partner.current_location
                 }
 
-        # Prepare service summary
         service_summary = None
 
         if booking.service_id in [1, 2, 3]:
@@ -158,7 +187,10 @@ def get_my_bookings(
             if ride:
                 service_summary = {
                     "ride_type": ride.ride_type,
-                    "distance_km": float(ride.distance_km) if ride.distance_km is not None else None
+                    "distance_km": (
+                        float(ride.distance_km)
+                        if ride.distance_km is not None else None
+                    )
                 }
 
         elif booking.service_id == 4:
@@ -212,23 +244,18 @@ def get_my_bookings(
     }
 
 
-
-
-
 @router.get("/my-bookings/{booking_id}")
 def get_my_booking_details(
     booking_id: int,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    # Only customers can view booking details
     if current_user.role != "customer":
         raise HTTPException(
             status_code=403,
             detail="Only customers can view booking details"
         )
 
-    # Find the booking belonging to this customer
     booking = db.query(Booking).filter(
         Booking.booking_id == booking_id,
         Booking.user_id == current_user.user_id
@@ -240,7 +267,6 @@ def get_my_booking_details(
             detail="Booking not found"
         )
 
-    # Find assigned partner details
     partner_details = None
 
     if booking.partner_id is not None:
@@ -260,10 +286,8 @@ def get_my_booking_details(
                 "is_online": partner.is_online
             }
 
-    # Service-specific booking details
     service_details = None
 
-    # Bike / Auto / Cab Ride
     if booking.service_id in [1, 2, 3]:
         ride = db.query(RideDetail).filter(
             RideDetail.booking_id == booking.booking_id
@@ -273,11 +297,13 @@ def get_my_booking_details(
             service_details = {
                 "ride_type": ride.ride_type,
                 "passenger_count": ride.passenger_count,
-                "distance_km": float(ride.distance_km) if ride.distance_km is not None else None,
+                "distance_km": (
+                    float(ride.distance_km)
+                    if ride.distance_km is not None else None
+                ),
                 "fare": float(ride.fare) if ride.fare is not None else None
             }
 
-    # Parcel Delivery
     elif booking.service_id == 4:
         parcel = db.query(ParcelDetail).filter(
             ParcelDetail.booking_id == booking.booking_id
@@ -295,7 +321,6 @@ def get_my_booking_details(
                 "delivery_notes": parcel.delivery_notes
             }
 
-    # Food Delivery
     elif booking.service_id == 5:
         food_order = db.query(FoodOrder).filter(
             FoodOrder.booking_id == booking.booking_id
@@ -350,66 +375,18 @@ def get_my_booking_details(
     }
 
 
-
-@router.put("/my-bookings/{booking_id}/cancel")
-def cancel_my_booking(
-    booking_id: int,
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db)
-):
-        # Only customers can cancel bookings
-    if current_user.role != "customer":
-        raise HTTPException(
-            status_code=403,
-            detail="Only customers can cancel bookings"
-        )
-    # Find booking belonging to the logged-in customer
-    booking = db.query(Booking).filter(
-        Booking.booking_id == booking_id,
-        Booking.user_id == current_user.user_id
-    ).first()
-
-    # Check whether booking exists
-    if not booking:
-        raise HTTPException(
-            status_code=404,
-            detail="Booking not found"
-        )
-
-    # Only pending bookings can be cancelled
-    if booking.status != "pending":
-        raise HTTPException(
-            status_code=400,
-            detail=f"Booking cannot be cancelled because its status is '{booking.status}'"
-        )
-
-    # Update booking status
-    booking.status = "cancelled"
-
-    db.commit()
-    db.refresh(booking)
-
-    return {
-        "message": "Booking cancelled successfully",
-        "booking_id": booking.booking_id,
-        "booking_status": booking.status
-    }
-
-
-
 @router.get("/my-bookings/{booking_id}/tracking")
 def track_my_booking(
     booking_id: int,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-        # Only customers can track bookings
     if current_user.role != "customer":
         raise HTTPException(
             status_code=403,
             detail="Only customers can track bookings"
         )
-    # Find booking belonging to the logged-in customer
+
     booking = db.query(Booking).filter(
         Booking.booking_id == booking_id,
         Booking.user_id == current_user.user_id
@@ -421,7 +398,6 @@ def track_my_booking(
             detail="Booking not found"
         )
 
-    # Define booking progress
     progress_steps = [
         {"status": "pending", "label": "Booking Created"},
         {"status": "accepted", "label": "Partner Accepted"},
@@ -460,14 +436,12 @@ def update_my_profile(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    # Only customers can update their profile
     if current_user.role != "customer":
         raise HTTPException(
             status_code=403,
             detail="Only customers can update their profile"
         )
 
-    # Get only fields provided by the customer
     update_data = profile_data.model_dump(exclude_unset=True)
 
     if not update_data:
@@ -475,8 +449,7 @@ def update_my_profile(
             status_code=400,
             detail="No profile information provided"
         )
-    
-    # Prevent null values for required profile fields
+
     for field in ("name", "email", "phone"):
         if field in update_data and update_data[field] is None:
             raise HTTPException(
@@ -484,8 +457,6 @@ def update_my_profile(
                 detail=f"{field} cannot be null"
             )
 
-
-    # Check duplicate email
     if "email" in update_data:
         existing_email = db.query(User).filter(
             User.email == update_data["email"],
@@ -498,7 +469,6 @@ def update_my_profile(
                 detail="Email is already registered"
             )
 
-    # Check duplicate phone
     if "phone" in update_data:
         existing_phone = db.query(User).filter(
             User.phone == update_data["phone"],
@@ -511,7 +481,6 @@ def update_my_profile(
                 detail="Phone number is already registered"
             )
 
-    # Update customer profile
     for field, value in update_data.items():
         setattr(current_user, field, value)
 
@@ -521,21 +490,18 @@ def update_my_profile(
     return current_user
 
 
-
 @router.put("/me/change-password")
 def change_my_password(
     password_data: ChangePasswordRequest,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    # Only customers can change their password
     if current_user.role != "customer":
         raise HTTPException(
             status_code=403,
             detail="Only customers can change their password"
         )
 
-    # Verify current password
     if not password_hash.verify(
         password_data.current_password,
         current_user.password_hash
@@ -545,7 +511,6 @@ def change_my_password(
             detail="Current password is incorrect"
         )
 
-    # Prevent using the same password again
     if password_hash.verify(
         password_data.new_password,
         current_user.password_hash
@@ -555,17 +520,36 @@ def change_my_password(
             detail="New password must be different from current password"
         )
 
-    # Hash the new password
-    current_user.password_hash = password_hash.hash(
-        password_data.new_password
-    )
+    try:
+        current_user.password_hash = password_hash.hash(
+            password_data.new_password
+        )
 
-    db.commit()
+        password_notification = Notification(
+            user_id=current_user.user_id,
+            booking_id=None,
+            notification_type="password_changed",
+            title="Password Changed Successfully",
+            message=(
+                "Your account password was changed successfully. "
+                "If you did not make this change, please contact support."
+            )
+        )
+
+        db.add(password_notification)
+        db.commit()
+
+    except SQLAlchemyError:
+        db.rollback()
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to change password. Please try again."
+        )
 
     return {
-        "message": "Password changed successfully"
+        "message": "Password changed successfully",
+        "notification_created": True
     }
-
 
 
 @router.get("/my-payments")
@@ -573,14 +557,12 @@ def get_my_payments(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    # Only customers can view their payments
     if current_user.role != "customer":
         raise HTTPException(
             status_code=403,
             detail="Only customers can view payments"
         )
 
-    # Retrieve payments linked to this customer
     payments = (
         db.query(Payment, Booking, Service)
         .join(Booking, Payment.booking_id == Booking.booking_id)
@@ -620,14 +602,12 @@ def get_my_payment_details(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    # Only customers can view payment details
     if current_user.role != "customer":
         raise HTTPException(
             status_code=403,
             detail="Only customers can view payment details"
         )
 
-    # Find payment belonging to the logged-in customer
     payment_record = (
         db.query(Payment, Booking, Service)
         .join(Booking, Payment.booking_id == Booking.booking_id)

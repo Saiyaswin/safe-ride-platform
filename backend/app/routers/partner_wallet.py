@@ -1,5 +1,5 @@
 
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -27,7 +27,6 @@ def get_partner_wallet(
     current_user: User,
     db: Session
 ):
-    # Only partners can access this wallet
     if current_user.role != "partner":
         raise HTTPException(
             status_code=403,
@@ -171,10 +170,19 @@ def get_earnings_summary(
 
 # --------------------------------------------------
 # PARTNER: VIEW WALLET TRANSACTION HISTORY
+# WITH DATE FILTERING AND PAGINATION
 # --------------------------------------------------
 
 @router.get("/transactions")
 def get_wallet_transactions(
+    start_date: date | None = Query(
+        default=None,
+        description="Filter transactions from this date (YYYY-MM-DD)"
+    ),
+    end_date: date | None = Query(
+        default=None,
+        description="Filter transactions up to this date (YYYY-MM-DD)"
+    ),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
     current_user: User = Depends(get_current_user),
@@ -182,9 +190,38 @@ def get_wallet_transactions(
 ):
     wallet = get_partner_wallet(current_user, db)
 
+    # Validate date range
+    if start_date and end_date and end_date < start_date:
+        raise HTTPException(
+            status_code=400,
+            detail="End date cannot be earlier than start date"
+        )
+
     query = db.query(WalletTransaction).filter(
         WalletTransaction.wallet_id == wallet.wallet_id
     )
+
+    # Apply start date filter
+    if start_date:
+        start_datetime = datetime.combine(
+            start_date,
+            datetime.min.time()
+        )
+
+        query = query.filter(
+            WalletTransaction.created_at >= start_datetime
+        )
+
+    # Apply end date filter (inclusive)
+    if end_date:
+        end_datetime = datetime.combine(
+            end_date + timedelta(days=1),
+            datetime.min.time()
+        )
+
+        query = query.filter(
+            WalletTransaction.created_at < end_datetime
+        )
 
     total_transactions = query.count()
 
@@ -198,9 +235,12 @@ def get_wallet_transactions(
 
     return {
         "message": "Wallet transaction history retrieved successfully",
+        "partner_id": wallet.partner_id,
         "total_transactions": total_transactions,
         "page": page,
         "page_size": page_size,
+        "start_date": start_date,
+        "end_date": end_date,
         "transactions": [
             {
                 "transaction_id": transaction.transaction_id,

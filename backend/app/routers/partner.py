@@ -3,17 +3,20 @@ from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+from app.services.otp_service import create_and_send_email_otp
 from pwdlib import PasswordHash
 
 from app.database import get_db
 from app.models.user import User
 from app.models.partner import Partner
+from app.models.notification import Notification
 from app.schemas.partner import (
     PartnerRegister,
     PartnerProfileUpdate,
     PartnerProfileResponse
 )
+from app.schemas.auth import ChangePasswordRequest
 from app.core.dependencies import get_current_user
 
 router = APIRouter(prefix="/partners", tags=["Partners"])
@@ -43,12 +46,13 @@ def get_partner_profile(current_user: User, db: Session):
 
 
 # Partner Registration
+
+# Partner Registration
 @router.post("/register", status_code=status.HTTP_201_CREATED)
 def register_partner(
     partner_data: PartnerRegister,
     db: Session = Depends(get_db)
 ):
-    # Check minimum age
     today = date.today()
     age = today.year - partner_data.date_of_birth.year
 
@@ -65,7 +69,6 @@ def register_partner(
             detail="Partner must be at least 18 years old"
         )
 
-    # Check duplicate email or phone
     existing_user = db.query(User).filter(
         (User.email == partner_data.email) |
         (User.phone == partner_data.phone)
@@ -77,7 +80,6 @@ def register_partner(
             detail="Email or phone number already registered"
         )
 
-    # Check duplicate driving licence
     if partner_data.license_number:
         existing_license = db.query(Partner).filter(
             Partner.license_number == partner_data.license_number
@@ -90,7 +92,6 @@ def register_partner(
             )
 
     try:
-        # Create user account
         new_user = User(
             name=partner_data.name,
             email=partner_data.email,
@@ -99,13 +100,13 @@ def register_partner(
                 partner_data.password
             ),
             role="partner",
-            address=partner_data.address
+            address=partner_data.address,
+            email_verified=False
         )
 
         db.add(new_user)
         db.flush()
 
-        # Create partner profile
         new_partner = Partner(
             user_id=new_user.user_id,
             date_of_birth=partner_data.date_of_birth,
@@ -118,19 +119,32 @@ def register_partner(
         )
 
         db.add(new_partner)
-        db.commit()
+
+        # Generate and send partner email verification OTP
+        create_and_send_email_otp(
+            db=db,
+            user=new_user
+        )
 
         db.refresh(new_user)
         db.refresh(new_partner)
 
-        return {
-            "message": "Partner registered successfully",
-            "user_id": new_user.user_id,
-            "partner_id": new_partner.partner_id,
-            "name": new_user.name,
-            "role": new_user.role,
-            "status": new_partner.status
-        }
+    except ValueError as error:
+        db.rollback()
+        raise HTTPException(
+            status_code=429,
+            detail=str(error)
+        )
+
+    except RuntimeError:
+        db.rollback()
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "Unable to send verification email. "
+                "Please try again later."
+            )
+        )
 
     except IntegrityError:
         db.rollback()
@@ -139,6 +153,26 @@ def register_partner(
             detail="Email, phone or licence number already registered"
         )
 
+    except SQLAlchemyError:
+        db.rollback()
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to complete partner registration."
+        )
+
+    return {
+        "message": (
+            "Partner registered successfully. "
+            "Please verify your email using the OTP sent to your inbox."
+        ),
+        "user_id": new_user.user_id,
+        "partner_id": new_partner.partner_id,
+        "name": new_user.name,
+        "email": new_user.email,
+        "role": new_user.role,
+        "email_verified": new_user.email_verified,
+        "status": new_partner.status
+    }
 
 # View Partner Profile
 @router.get("/me", response_model=PartnerProfileResponse)
@@ -182,7 +216,6 @@ def update_partner_profile(
             detail="Please provide at least one field to update"
         )
 
-    # Prevent null values for required fields
     for field in ("name", "phone", "current_location"):
         if field in update_data and update_data[field] is None:
             raise HTTPException(
@@ -190,7 +223,6 @@ def update_partner_profile(
                 detail=f"{field} cannot be empty"
             )
 
-    # Check duplicate phone number
     if (
         "phone" in update_data
         and update_data["phone"] != current_user.phone
@@ -207,7 +239,6 @@ def update_partner_profile(
             )
 
     try:
-        # Update user information
         if "name" in update_data:
             current_user.name = update_data["name"]
 
@@ -217,7 +248,6 @@ def update_partner_profile(
         if "address" in update_data:
             current_user.address = update_data["address"]
 
-        # Update partner information
         if "current_location" in update_data:
             partner.current_location = update_data["current_location"]
 
@@ -246,4 +276,67 @@ def update_partner_profile(
         "is_online": partner.is_online,
         "is_available": partner.is_available,
         "status": partner.status
+    }
+
+
+# Change Partner Password
+@router.put("/me/change-password")
+def change_partner_password(
+    password_data: ChangePasswordRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    if current_user.role != "partner":
+        raise HTTPException(
+            status_code=403,
+            detail="Only partners can change their password"
+        )
+
+    if not password_hash.verify(
+        password_data.current_password,
+        current_user.password_hash
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="Current password is incorrect"
+        )
+
+    if password_hash.verify(
+        password_data.new_password,
+        current_user.password_hash
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="New password must be different from current password"
+        )
+
+    try:
+        current_user.password_hash = password_hash.hash(
+            password_data.new_password
+        )
+
+        password_notification = Notification(
+            user_id=current_user.user_id,
+            booking_id=None,
+            notification_type="password_changed",
+            title="Password Changed Successfully",
+            message=(
+                "Your partner account password was changed successfully. "
+                "If you did not make this change, please contact support."
+            )
+        )
+
+        db.add(password_notification)
+        db.commit()
+
+    except SQLAlchemyError:
+        db.rollback()
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to change password. Please try again."
+        )
+
+    return {
+        "message": "Password changed successfully",
+        "notification_created": True
     }

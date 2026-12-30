@@ -1,8 +1,10 @@
 
+from typing import Literal
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from pydantic import BaseModel
-from sqlalchemy.exc import IntegrityError
 
 from app.database import get_db
 from app.core.dependencies import get_current_user
@@ -10,12 +12,13 @@ from app.core.dependencies import get_current_user
 from app.models.user import User
 from app.models.booking import Booking
 from app.models.payment import Payment
+from app.models.notification import Notification
 
 
-
-from typing import Literal
-
-router = APIRouter(prefix="/payments", tags=["Payments"])
+router = APIRouter(
+    prefix="/payments",
+    tags=["Payments"]
+)
 
 
 class PaymentCreate(BaseModel):
@@ -36,49 +39,73 @@ def create_payment(
             detail="Only customers can create payments"
         )
 
-    # Find customer's booking
-    booking = db.query(Booking).filter(
-        Booking.booking_id == booking_id,
-        Booking.user_id == current_user.user_id
-    ).first()
-
-    if not booking:
-        raise HTTPException(
-            status_code=404,
-            detail="Booking not found"
-        )
-
-    # Prevent payment for cancelled bookings
-    if booking.status == "cancelled":
-        raise HTTPException(
-            status_code=400,
-            detail="Cannot create payment for cancelled booking"
-        )
-
-    # Prevent duplicate payment records
-    existing_payment = db.query(Payment).filter(
-        Payment.booking_id == booking_id
-    ).first()
-
-    if existing_payment:
-        raise HTTPException(
-            status_code=409,
-            detail="Payment record already exists for this booking"
-        )
-
-    # Create pending payment
-    new_payment = Payment(
-        booking_id=booking.booking_id,
-        amount=booking.total_amount,
-        payment_method=payment_data.payment_method,
-        payment_status="pending"
-    )
-
-    db.add(new_payment)
-
     try:
+        # Lock the booking to prevent concurrent payment creation
+        # and coordinate with booking cancellation.
+        booking = db.query(Booking).filter(
+            Booking.booking_id == booking_id,
+            Booking.user_id == current_user.user_id
+        ).with_for_update().first()
+
+        if not booking:
+            raise HTTPException(
+                status_code=404,
+                detail="Booking not found"
+            )
+
+        # Prevent payment for cancelled bookings
+        if booking.status == "cancelled":
+            raise HTTPException(
+                status_code=400,
+                detail="Cannot create payment for cancelled booking"
+            )
+
+        # Prevent duplicate payment records
+        existing_payment = db.query(Payment).filter(
+            Payment.booking_id == booking_id
+        ).first()
+
+        if existing_payment:
+            raise HTTPException(
+                status_code=409,
+                detail="Payment record already exists for this booking"
+            )
+
+        # Create pending payment
+        new_payment = Payment(
+            booking_id=booking.booking_id,
+            amount=booking.total_amount,
+            payment_method=payment_data.payment_method,
+            payment_status="pending"
+        )
+
+        db.add(new_payment)
+        db.flush()
+
+        # Create payment initiated notification
+        notification = Notification(
+            user_id=current_user.user_id,
+            booking_id=booking.booking_id,
+            notification_type="payment_update",
+            title="Payment Initiated",
+            message=(
+                f"Your payment of ₹{new_payment.amount} for booking "
+                f"#{booking.booking_id} has been initiated using "
+                f"{payment_data.payment_method.upper()}. "
+                "The payment is currently pending confirmation."
+            ),
+            is_read=False
+        )
+
+        db.add(notification)
+
+        # Save payment and notification together
         db.commit()
         db.refresh(new_payment)
+
+    except HTTPException:
+        db.rollback()
+        raise
 
     except IntegrityError:
         db.rollback()
@@ -87,7 +114,7 @@ def create_payment(
             detail="Payment record already exists for this booking"
         )
 
-    except Exception:
+    except SQLAlchemyError:
         db.rollback()
         raise HTTPException(
             status_code=500,
@@ -100,5 +127,6 @@ def create_payment(
         "booking_id": new_payment.booking_id,
         "amount": float(new_payment.amount),
         "payment_method": new_payment.payment_method,
-        "payment_status": new_payment.payment_status
+        "payment_status": new_payment.payment_status,
+        "notification_created": True
     }

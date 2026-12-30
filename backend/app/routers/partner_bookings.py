@@ -11,6 +11,7 @@ from app.models.partner import Partner
 from app.models.booking import Booking
 from app.models.booking_request import BookingRequest
 from app.models.service import Service
+from app.models.notification import Notification
 
 
 router = APIRouter(
@@ -111,13 +112,18 @@ def get_my_bookings(
     partner = get_active_partner(current_user, db)
 
     query = (
-        db.query(Booking, User, Service)
+        db.query(Booking, User, Service, BookingRequest)
         .join(User, Booking.user_id == User.user_id)
         .join(Service, Booking.service_id == Service.service_id)
+        .join(
+            BookingRequest,
+            (BookingRequest.booking_id == Booking.booking_id)
+            & (BookingRequest.partner_id == partner.partner_id)
+            & (BookingRequest.status == "accepted")
+        )
         .filter(Booking.partner_id == partner.partner_id)
     )
 
-    # Service filters
     service_filters = {
         "ride": ["Bike Ride", "Auto Ride", "Cab Ride"],
         "parcel": ["Parcel Delivery"],
@@ -137,7 +143,6 @@ def get_my_bookings(
             Service.service_name.in_(service_filters[service_key])
         )
 
-    # Booking status filters
     allowed_statuses = {
         "pending",
         "accepted",
@@ -171,9 +176,10 @@ def get_my_bookings(
 
     bookings = []
 
-    for booking, customer, service_record in results:
+    for booking, customer, service_record, booking_request in results:
         bookings.append({
             "booking_id": booking.booking_id,
+            "request_id": booking_request.request_id,
             "customer_id": customer.user_id,
             "customer_name": customer.name,
             "service_id": service_record.service_id,
@@ -210,19 +216,71 @@ def accept_booking_request(
     db: Session = Depends(get_db)
 ):
     try:
-        # Lock partner row first to prevent concurrent acceptance
-        partner = (
-            db.query(Partner)
-            .filter(Partner.user_id == current_user.user_id)
-            .with_for_update()
-            .first()
-        )
-
         if current_user.role != "partner":
             raise HTTPException(
                 status_code=403,
                 detail="Only partners can accept bookings"
             )
+
+        # Read the request first only to identify its booking.
+        # The booking row is always locked before the request row.
+        partner_ref = db.query(Partner).filter(
+            Partner.user_id == current_user.user_id
+        ).first()
+
+        if not partner_ref:
+            raise HTTPException(
+                status_code=404,
+                detail="Partner profile not found"
+            )
+
+        request_ref = db.query(BookingRequest).filter(
+            BookingRequest.request_id == request_id,
+            BookingRequest.partner_id == partner_ref.partner_id
+        ).first()
+
+        if not request_ref:
+            raise HTTPException(
+                status_code=404,
+                detail="Booking request not found"
+            )
+
+        booking = (
+            db.query(Booking)
+            .filter(Booking.booking_id == request_ref.booking_id)
+            .with_for_update()
+            .first()
+        )
+
+        if not booking:
+            raise HTTPException(
+                status_code=404,
+                detail="Booking not found"
+            )
+
+        booking_request = (
+            db.query(BookingRequest)
+            .filter(
+                BookingRequest.request_id == request_id,
+                BookingRequest.partner_id == partner_ref.partner_id
+            )
+            .with_for_update()
+            .first()
+        )
+
+        if not booking_request:
+            raise HTTPException(
+                status_code=404,
+                detail="Booking request not found"
+            )
+
+        # Lock partner after booking and request to keep one lock order.
+        partner = (
+            db.query(Partner)
+            .filter(Partner.partner_id == partner_ref.partner_id)
+            .with_for_update()
+            .first()
+        )
 
         if not partner:
             raise HTTPException(
@@ -242,41 +300,10 @@ def accept_booking_request(
                 detail="You must be online and available to accept a booking"
             )
 
-        booking_request = (
-            db.query(BookingRequest)
-            .filter(
-                BookingRequest.request_id == request_id,
-                BookingRequest.partner_id == partner.partner_id
-            )
-            .with_for_update()
-            .first()
-        )
-
-        if not booking_request:
-            raise HTTPException(
-                status_code=404,
-                detail="Booking request not found"
-            )
-
         if booking_request.status != "pending":
             raise HTTPException(
                 status_code=400,
                 detail="This request has already been processed"
-            )
-
-        booking = (
-            db.query(Booking)
-            .filter(
-                Booking.booking_id == booking_request.booking_id
-            )
-            .with_for_update()
-            .first()
-        )
-
-        if not booking:
-            raise HTTPException(
-                status_code=404,
-                detail="Booking not found"
             )
 
         if booking.status != "pending" or booking.partner_id is not None:
@@ -290,6 +317,19 @@ def accept_booking_request(
         booking_request.status = "accepted"
         partner.is_available = False
 
+        notification = Notification(
+            user_id=booking.user_id,
+            booking_id=booking.booking_id,
+            notification_type="booking_accepted",
+            title="Booking Accepted",
+            message=(
+                f"Your booking #{booking.booking_id} has been accepted "
+                f"by a partner. You can now track your booking."
+            ),
+            is_read=False
+        )
+        db.add(notification)
+
         db.commit()
         db.refresh(booking)
 
@@ -301,7 +341,8 @@ def accept_booking_request(
             "booking_status": booking.status,
             "request_status": booking_request.status,
             "is_online": partner.is_online,
-            "is_available": partner.is_available
+            "is_available": partner.is_available,
+            "customer_notification_created": True
         }
 
     except Exception:
@@ -319,9 +360,54 @@ def reject_booking_request(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    partner = get_active_partner(current_user, db)
-
     try:
+        if current_user.role != "partner":
+            raise HTTPException(
+                status_code=403,
+                detail="Only partners can reject bookings"
+            )
+
+        partner = db.query(Partner).filter(
+            Partner.user_id == current_user.user_id
+        ).first()
+
+        if not partner:
+            raise HTTPException(
+                status_code=404,
+                detail="Partner profile not found"
+            )
+
+        if partner.status != "active" or not partner.is_verified:
+            raise HTTPException(
+                status_code=403,
+                detail="Your partner account is not active or verified"
+            )
+
+        request_ref = db.query(BookingRequest).filter(
+            BookingRequest.request_id == request_id,
+            BookingRequest.partner_id == partner.partner_id
+        ).first()
+
+        if not request_ref:
+            raise HTTPException(
+                status_code=404,
+                detail="Booking request not found"
+            )
+
+        # Consistent order: booking first, then booking request.
+        booking = (
+            db.query(Booking)
+            .filter(Booking.booking_id == request_ref.booking_id)
+            .with_for_update()
+            .first()
+        )
+
+        if not booking:
+            raise HTTPException(
+                status_code=404,
+                detail="Booking not found"
+            )
+
         booking_request = (
             db.query(BookingRequest)
             .filter(
@@ -344,21 +430,6 @@ def reject_booking_request(
                 detail="This request has already been processed"
             )
 
-        booking = (
-            db.query(Booking)
-            .filter(
-                Booking.booking_id == booking_request.booking_id
-            )
-            .with_for_update()
-            .first()
-        )
-
-        if not booking:
-            raise HTTPException(
-                status_code=404,
-                detail="Booking not found"
-            )
-
         if booking.status != "pending" or booking.partner_id is not None:
             raise HTTPException(
                 status_code=400,
@@ -367,6 +438,32 @@ def reject_booking_request(
 
         booking_request.status = "rejected"
 
+        remaining_pending_requests = db.query(
+            BookingRequest.request_id
+        ).filter(
+            BookingRequest.booking_id == booking.booking_id,
+            BookingRequest.status == "pending",
+            BookingRequest.request_id != booking_request.request_id
+        ).count()
+
+        notification_created = False
+
+        if remaining_pending_requests == 0:
+            notification = Notification(
+                user_id=booking.user_id,
+                booking_id=booking.booking_id,
+                notification_type="booking_request",
+                title="No Partner Available Yet",
+                message=(
+                    f"No available partner has accepted booking "
+                    f"#{booking.booking_id} yet. We will need to "
+                    f"send the request to other partners."
+                ),
+                is_read=False
+            )
+            db.add(notification)
+            notification_created = True
+
         db.commit()
 
         return {
@@ -374,7 +471,8 @@ def reject_booking_request(
             "request_id": booking_request.request_id,
             "booking_id": booking.booking_id,
             "partner_id": partner.partner_id,
-            "request_status": booking_request.status
+            "request_status": booking_request.status,
+            "customer_notification_created": notification_created
         }
 
     except Exception:
@@ -393,36 +491,55 @@ def start_booking(
     db: Session = Depends(get_db)
 ):
     try:
-        partner = (
-            db.query(Partner)
-            .filter(Partner.user_id == current_user.user_id)
-            .with_for_update()
-            .first()
-        )
-
         if current_user.role != "partner":
             raise HTTPException(
                 status_code=403,
                 detail="Only partners can start bookings"
             )
 
-        if not partner:
+        partner_ref = db.query(Partner).filter(
+            Partner.user_id == current_user.user_id
+        ).first()
+
+        if not partner_ref:
             raise HTTPException(
                 status_code=404,
                 detail="Partner profile not found"
             )
 
-        if partner.status != "active" or not partner.is_verified:
+        request_ref = db.query(BookingRequest).filter(
+            BookingRequest.request_id == request_id,
+            BookingRequest.partner_id == partner_ref.partner_id,
+            BookingRequest.status == "accepted"
+        ).first()
+
+        if not request_ref:
             raise HTTPException(
-                status_code=403,
-                detail="Your partner account is not active or verified"
+                status_code=404,
+                detail="Accepted booking request not found"
+            )
+
+        booking = (
+            db.query(Booking)
+            .filter(
+                Booking.booking_id == request_ref.booking_id,
+                Booking.partner_id == partner_ref.partner_id
+            )
+            .with_for_update()
+            .first()
+        )
+
+        if not booking:
+            raise HTTPException(
+                status_code=404,
+                detail="Assigned booking not found"
             )
 
         booking_request = (
             db.query(BookingRequest)
             .filter(
                 BookingRequest.request_id == request_id,
-                BookingRequest.partner_id == partner.partner_id,
+                BookingRequest.partner_id == partner_ref.partner_id,
                 BookingRequest.status == "accepted"
             )
             .with_for_update()
@@ -435,20 +552,23 @@ def start_booking(
                 detail="Accepted booking request not found"
             )
 
-        booking = (
-            db.query(Booking)
-            .filter(
-                Booking.booking_id == booking_request.booking_id,
-                Booking.partner_id == partner.partner_id
-            )
+        partner = (
+            db.query(Partner)
+            .filter(Partner.partner_id == partner_ref.partner_id)
             .with_for_update()
             .first()
         )
 
-        if not booking:
+        if not partner:
             raise HTTPException(
                 status_code=404,
-                detail="Assigned booking not found"
+                detail="Partner profile not found"
+            )
+
+        if partner.status != "active" or not partner.is_verified:
+            raise HTTPException(
+                status_code=403,
+                detail="Your partner account is not active or verified"
             )
 
         if booking.status != "accepted":
@@ -487,36 +607,55 @@ def complete_booking(
     db: Session = Depends(get_db)
 ):
     try:
-        partner = (
-            db.query(Partner)
-            .filter(Partner.user_id == current_user.user_id)
-            .with_for_update()
-            .first()
-        )
-
         if current_user.role != "partner":
             raise HTTPException(
                 status_code=403,
                 detail="Only partners can complete bookings"
             )
 
-        if not partner:
+        partner_ref = db.query(Partner).filter(
+            Partner.user_id == current_user.user_id
+        ).first()
+
+        if not partner_ref:
             raise HTTPException(
                 status_code=404,
                 detail="Partner profile not found"
             )
 
-        if partner.status != "active" or not partner.is_verified:
+        request_ref = db.query(BookingRequest).filter(
+            BookingRequest.request_id == request_id,
+            BookingRequest.partner_id == partner_ref.partner_id,
+            BookingRequest.status == "accepted"
+        ).first()
+
+        if not request_ref:
             raise HTTPException(
-                status_code=403,
-                detail="Your partner account is not active or verified"
+                status_code=404,
+                detail="Accepted booking request not found"
+            )
+
+        booking = (
+            db.query(Booking)
+            .filter(
+                Booking.booking_id == request_ref.booking_id,
+                Booking.partner_id == partner_ref.partner_id
+            )
+            .with_for_update()
+            .first()
+        )
+
+        if not booking:
+            raise HTTPException(
+                status_code=404,
+                detail="Assigned booking not found"
             )
 
         booking_request = (
             db.query(BookingRequest)
             .filter(
                 BookingRequest.request_id == request_id,
-                BookingRequest.partner_id == partner.partner_id,
+                BookingRequest.partner_id == partner_ref.partner_id,
                 BookingRequest.status == "accepted"
             )
             .with_for_update()
@@ -529,20 +668,23 @@ def complete_booking(
                 detail="Accepted booking request not found"
             )
 
-        booking = (
-            db.query(Booking)
-            .filter(
-                Booking.booking_id == booking_request.booking_id,
-                Booking.partner_id == partner.partner_id
-            )
+        partner = (
+            db.query(Partner)
+            .filter(Partner.partner_id == partner_ref.partner_id)
             .with_for_update()
             .first()
         )
 
-        if not booking:
+        if not partner:
             raise HTTPException(
                 status_code=404,
-                detail="Assigned booking not found"
+                detail="Partner profile not found"
+            )
+
+        if partner.status != "active" or not partner.is_verified:
+            raise HTTPException(
+                status_code=403,
+                detail="Your partner account is not active or verified"
             )
 
         if booking.status != "in_progress":
@@ -564,6 +706,20 @@ def complete_booking(
             partner.is_online and other_active_booking is None
         )
 
+        completion_notification = Notification(
+            user_id=booking.user_id,
+            booking_id=booking.booking_id,
+            notification_type="booking_completed",
+            title="Booking Completed",
+            message=(
+                f"Your booking #{booking.booking_id} has been "
+                f"completed successfully. Thank you for choosing "
+                f"our service!"
+            ),
+            is_read=False
+        )
+        db.add(completion_notification)
+
         db.commit()
         db.refresh(booking)
 
@@ -574,7 +730,8 @@ def complete_booking(
             "booking_status": booking.status,
             "completed_at": booking.completed_at,
             "is_online": partner.is_online,
-            "is_available": partner.is_available
+            "is_available": partner.is_available,
+            "customer_notification_created": True
         }
 
     except Exception:

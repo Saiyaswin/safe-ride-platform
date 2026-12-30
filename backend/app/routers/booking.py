@@ -1,29 +1,38 @@
 
+from decimal import Decimal, ROUND_HALF_UP
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-
 from app.database import get_db
 from app.core.dependencies import get_current_user
+
 from app.models.user import User
 from app.models.booking import Booking
 from app.models.ride import RideDetail
 from app.models.parcel import ParcelDetail
+from app.models.food_order import FoodOrder, FoodOrderItem
+from app.models.restaurant import Restaurant
+from app.models.menu_item import MenuItem
+from app.models.service import Service
+from app.models.booking_request import BookingRequest
+from app.models.partner import Partner
+from app.models.notification import Notification
+
 from app.schemas.booking import (
     RideBookingCreate,
     ParcelBookingCreate,
     FoodBookingCreate,
     BookingResponse
 )
-from app.models.food_order import FoodOrder, FoodOrderItem
-from app.models.restaurant import Restaurant
-from app.models.menu_item import MenuItem
-from app.models.service import Service
-from decimal import Decimal, ROUND_HALF_UP
 
 
 router = APIRouter(prefix="/bookings", tags=["Bookings"])
 
+
+# --------------------------------------------------
+# CREATE RIDE BOOKING
+# --------------------------------------------------
 
 @router.post(
     "/ride",
@@ -35,14 +44,12 @@ def create_ride_booking(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    # Only customers can create ride bookings
     if current_user.role != "customer":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Only customers can create ride bookings"
         )
 
-    # Match the selected ride type with its service ID
     service_mapping = {
         "bike": 1,
         "auto": 2,
@@ -51,7 +58,6 @@ def create_ride_booking(
 
     expected_service_id = service_mapping[booking_data.ride_type]
 
-        # Check whether the selected ride service is active
     active_service = db.query(Service).filter(
         Service.service_id == booking_data.service_id,
         Service.is_active == True
@@ -69,9 +75,6 @@ def create_ride_booking(
             detail="Service ID does not match the selected ride type"
         )
 
-    # Demo fare calculation (we can customise rates later)
-    
-    # Demo fare calculation (we can customise rates later)
     fare_rates = {
         "bike": 10,
         "auto": 15,
@@ -86,8 +89,6 @@ def create_ride_booking(
         rounding=ROUND_HALF_UP
     )
 
-
-    # Create the main booking
     new_booking = Booking(
         user_id=current_user.user_id,
         service_id=booking_data.service_id,
@@ -101,7 +102,6 @@ def create_ride_booking(
         db.add(new_booking)
         db.flush()
 
-        # Create ride-specific details
         new_ride = RideDetail(
             booking_id=new_booking.booking_id,
             ride_type=booking_data.ride_type,
@@ -129,6 +129,9 @@ def create_ride_booking(
     }
 
 
+# --------------------------------------------------
+# CREATE PARCEL BOOKING
+# --------------------------------------------------
 
 @router.post(
     "/parcel",
@@ -140,14 +143,12 @@ def create_parcel_booking(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    # Only customers can create parcel bookings
     if current_user.role != "customer":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Only customers can create parcel bookings"
         )
 
-    # Check whether parcel delivery service is active
     active_service = db.query(Service).filter(
         Service.service_id == booking_data.service_id,
         Service.is_active == True
@@ -159,8 +160,6 @@ def create_parcel_booking(
             detail="Parcel delivery service is currently unavailable"
         )
 
-    # Demo parcel delivery fare
-
     weight = Decimal(str(booking_data.weight_kg))
     base_fare = Decimal("40.00")
     rate_per_kg = Decimal("10.00")
@@ -168,9 +167,8 @@ def create_parcel_booking(
     fare = (base_fare + (weight * rate_per_kg)).quantize(
         Decimal("0.01"),
         rounding=ROUND_HALF_UP
-)
+    )
 
-    # Create the main booking
     new_booking = Booking(
         user_id=current_user.user_id,
         service_id=booking_data.service_id,
@@ -184,7 +182,6 @@ def create_parcel_booking(
         db.add(new_booking)
         db.flush()
 
-        # Create parcel-specific details
         new_parcel = ParcelDetail(
             booking_id=new_booking.booking_id,
             sender_name=booking_data.sender_name,
@@ -216,9 +213,9 @@ def create_parcel_booking(
     }
 
 
-
-from decimal import Decimal, ROUND_HALF_UP
-
+# --------------------------------------------------
+# CREATE FOOD BOOKING
+# --------------------------------------------------
 
 @router.post(
     "/food",
@@ -230,14 +227,12 @@ def create_food_booking(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    # Only customers can create food bookings
     if current_user.role != "customer":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Only customers can create food bookings"
         )
 
-    # Check whether food delivery service is active
     active_service = db.query(Service).filter(
         Service.service_id == booking_data.service_id,
         Service.is_active == True
@@ -249,7 +244,6 @@ def create_food_booking(
             detail="Food delivery service is currently unavailable"
         )
 
-    # Check whether restaurant exists and is active
     restaurant = db.query(Restaurant).filter(
         Restaurant.restaurant_id == booking_data.restaurant_id,
         Restaurant.is_active == True
@@ -261,7 +255,6 @@ def create_food_booking(
             detail="Restaurant not found or inactive"
         )
 
-    # Calculate subtotal using actual database prices
     subtotal = Decimal("0.00")
     order_items = []
 
@@ -288,18 +281,19 @@ def create_food_booking(
             "unit_price": item_price
         })
 
-    # Demo tax and delivery fee
     subtotal = subtotal.quantize(
-        Decimal("0.01"), rounding=ROUND_HALF_UP
+        Decimal("0.01"),
+        rounding=ROUND_HALF_UP
     )
-    tax = (subtotal * Decimal("0.05")).quantize(
-        Decimal("0.01"), rounding=ROUND_HALF_UP
-    )
-    delivery_fee = Decimal("30.00")
 
+    tax = (subtotal * Decimal("0.05")).quantize(
+        Decimal("0.01"),
+        rounding=ROUND_HALF_UP
+    )
+
+    delivery_fee = Decimal("30.00")
     total_amount = subtotal + tax + delivery_fee
 
-    # Create main booking
     new_booking = Booking(
         user_id=current_user.user_id,
         service_id=booking_data.service_id,
@@ -313,7 +307,6 @@ def create_food_booking(
         db.add(new_booking)
         db.flush()
 
-        # Create food order
         new_food_order = FoodOrder(
             booking_id=new_booking.booking_id,
             restaurant_id=restaurant.restaurant_id,
@@ -326,7 +319,6 @@ def create_food_booking(
         db.add(new_food_order)
         db.flush()
 
-        # Create individual food order items
         for item in order_items:
             new_item = FoodOrderItem(
                 food_order_id=new_food_order.food_order_id,
@@ -334,6 +326,7 @@ def create_food_booking(
                 quantity=item["quantity"],
                 unit_price=item["unit_price"]
             )
+
             db.add(new_item)
 
         db.commit()
@@ -352,3 +345,135 @@ def create_food_booking(
         "status": new_booking.status,
         "total_amount": float(new_booking.total_amount)
     }
+
+
+# --------------------------------------------------
+# CUSTOMER: CANCEL BOOKING
+# --------------------------------------------------
+
+@router.put("/my-bookings/{booking_id}/cancel")
+def cancel_my_booking(
+    booking_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    if current_user.role != "customer":
+        raise HTTPException(
+            status_code=403,
+            detail="Only customers can cancel bookings"
+        )
+
+    try:
+        # Lock the customer's booking
+        booking = (
+            db.query(Booking)
+            .filter(
+                Booking.booking_id == booking_id,
+                Booking.user_id == current_user.user_id
+            )
+            .with_for_update()
+            .first()
+        )
+
+        if not booking:
+            raise HTTPException(
+                status_code=404,
+                detail="Booking not found"
+            )
+
+        # Cancellation is allowed only before partner acceptance
+        if booking.status != "pending" or booking.partner_id is not None:
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    "Only pending bookings that have not been assigned "
+                    "to a partner can be cancelled"
+                )
+            )
+
+        # Lock pending booking requests after locking the booking.
+        # Do not lock Partner rows here; user_id is read separately.
+        pending_requests = (
+            db.query(BookingRequest)
+            .filter(
+                BookingRequest.booking_id == booking.booking_id,
+                BookingRequest.status == "pending"
+            )
+            .order_by(BookingRequest.request_id)
+            .with_for_update()
+            .all()
+        )
+
+        partner_ids = [request.partner_id for request in pending_requests]
+        partners_by_id = {}
+
+        if partner_ids:
+            partners = db.query(Partner).filter(
+                Partner.partner_id.in_(partner_ids)
+            ).all()
+            partners_by_id = {
+                partner.partner_id: partner for partner in partners
+            }
+
+        # Cancel the booking
+        booking.status = "cancelled"
+
+        # Close pending requests and notify those partners
+        partner_notifications_created = 0
+
+        for booking_request in pending_requests:
+            booking_request.status = "rejected"
+            partner = partners_by_id.get(booking_request.partner_id)
+
+            if not partner:
+                continue
+
+            partner_notification = Notification(
+                user_id=partner.user_id,
+                booking_id=booking.booking_id,
+                notification_type="booking_cancelled",
+                title="Booking Cancelled",
+                message=(
+                    f"Booking #{booking.booking_id} has been cancelled "
+                    "by the customer. This request is no longer available."
+                ),
+                is_read=False
+            )
+
+            db.add(partner_notification)
+            partner_notifications_created += 1
+
+        # Notify the customer about the cancellation
+        customer_notification = Notification(
+            user_id=current_user.user_id,
+            booking_id=booking.booking_id,
+            notification_type="booking_cancelled",
+            title="Booking Cancelled Successfully",
+            message=(
+                f"Your booking #{booking.booking_id} has been "
+                "cancelled successfully."
+            ),
+            is_read=False
+        )
+
+        db.add(customer_notification)
+
+        # Save booking, request updates and notifications together
+        db.commit()
+        db.refresh(booking)
+
+        return {
+            "message": "Booking cancelled successfully",
+            "booking_id": booking.booking_id,
+            "booking_status": booking.status,
+            "customer_notification_created": True,
+            "partner_notifications_created": partner_notifications_created
+        }
+
+    except HTTPException:
+        db.rollback()
+        raise
+
+    except Exception:
+        db.rollback()
+        raise

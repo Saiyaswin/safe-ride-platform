@@ -7,8 +7,10 @@ from app.database import get_db
 from app.models.user import User
 from app.models.partner import Partner
 from app.models.wallet import PartnerWallet
+from app.models.notification import Notification
 from app.core.dependencies import get_current_user
 from app.schemas.admin import PartnerApproval, PartnerStatusUpdate
+
 
 router = APIRouter(
     prefix="/admin",
@@ -24,7 +26,10 @@ def verify_admin(current_user: User):
         )
 
 
-# View all pending partner applications
+# --------------------------------------------------
+# VIEW ALL PENDING PARTNER APPLICATIONS
+# --------------------------------------------------
+
 @router.get("/pending-partners")
 def get_pending_partners(
     current_user: User = Depends(get_current_user),
@@ -59,7 +64,10 @@ def get_pending_partners(
     }
 
 
-# Approve a partner and create their wallet
+# --------------------------------------------------
+# APPROVE PARTNER AND CREATE WALLET
+# --------------------------------------------------
+
 @router.put("/partners/{partner_id}/approve")
 def approve_partner(
     partner_id: int,
@@ -95,6 +103,11 @@ def approve_partner(
                 detail="Suspended partner cannot be approved directly"
             )
 
+        # Check whether this is a new approval
+        newly_approved = not (
+            partner.status == "active" and partner.is_verified
+        )
+
         partner.is_verified = True
         partner.status = "active"
 
@@ -105,7 +118,7 @@ def approve_partner(
             .first()
         )
 
-        # Create a wallet only if one does not exist
+        # Create wallet only if one does not exist
         if not wallet:
             wallet = PartnerWallet(
                 partner_id=partner.partner_id,
@@ -113,8 +126,25 @@ def approve_partner(
                 available_balance=0
             )
             db.add(wallet)
+            db.flush()
 
-        # Save partner approval and wallet creation together
+        # Create approval notification only for a new approval
+        if newly_approved:
+            notification = Notification(
+                user_id=partner.user_id,
+                notification_type="account_approved",
+                title="Partner Account Approved",
+                message=(
+                    "Congratulations! Your partner account has been "
+                    "approved. You can now access your partner "
+                    "dashboard and start using the platform."
+                ),
+                is_read=False
+            )
+
+            db.add(notification)
+
+        # Save approval, wallet and notification together
         db.commit()
         db.refresh(partner)
         db.refresh(wallet)
@@ -126,7 +156,8 @@ def approve_partner(
             "status": partner.status,
             "wallet_id": wallet.wallet_id,
             "pending_balance": str(wallet.pending_balance),
-            "available_balance": str(wallet.available_balance)
+            "available_balance": str(wallet.available_balance),
+            "notification_created": newly_approved
         }
 
     except HTTPException:
@@ -141,7 +172,10 @@ def approve_partner(
         )
 
 
-# Suspend a partner
+# --------------------------------------------------
+# SUSPEND PARTNER
+# --------------------------------------------------
+
 @router.put("/partners/{partner_id}/status")
 def update_partner_status(
     partner_id: int,
@@ -157,27 +191,62 @@ def update_partner_status(
             detail="Only suspension is supported by this endpoint"
         )
 
-    partner = db.query(Partner).filter(
-        Partner.partner_id == partner_id
-    ).first()
-
-    if not partner:
-        raise HTTPException(
-            status_code=404,
-            detail="Partner not found"
+    try:
+        partner = (
+            db.query(Partner)
+            .filter(Partner.partner_id == partner_id)
+            .with_for_update()
+            .first()
         )
 
-    partner.status = "suspended"
-    partner.is_online = False
-    partner.is_available = False
+        if not partner:
+            raise HTTPException(
+                status_code=404,
+                detail="Partner not found"
+            )
 
-    db.commit()
-    db.refresh(partner)
+        # Avoid duplicate suspension notifications
+        newly_suspended = partner.status != "suspended"
 
-    return {
-        "message": "Partner suspended successfully",
-        "partner_id": partner.partner_id,
-        "status": partner.status,
-        "is_online": partner.is_online,
-        "is_available": partner.is_available
-    }
+        partner.status = "suspended"
+        partner.is_online = False
+        partner.is_available = False
+
+        # Notify partner only when newly suspended
+        if newly_suspended:
+            notification = Notification(
+                user_id=partner.user_id,
+                notification_type="account_suspended",
+                title="Partner Account Suspended",
+                message=(
+                    "Your partner account has been suspended by the "
+                    "administrator. Please contact platform support "
+                    "for more information."
+                ),
+                is_read=False
+            )
+
+            db.add(notification)
+
+        db.commit()
+        db.refresh(partner)
+
+        return {
+            "message": "Partner suspended successfully",
+            "partner_id": partner.partner_id,
+            "status": partner.status,
+            "is_online": partner.is_online,
+            "is_available": partner.is_available,
+            "notification_created": newly_suspended
+        }
+
+    except HTTPException:
+        db.rollback()
+        raise
+
+    except SQLAlchemyError:
+        db.rollback()
+        raise HTTPException(
+            status_code=500,
+            detail="Could not suspend partner"
+        )

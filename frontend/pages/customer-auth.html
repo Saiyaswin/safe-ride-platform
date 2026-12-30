@@ -1,0 +1,466 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Join Safe Ride | Ride & Delivery</title>
+
+    <link rel="stylesheet" href="../css/style.css">
+    <link rel="stylesheet" href="../css/auth.css">
+
+    <!-- Lucide icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+</head>
+
+<body class="auth-page">
+
+    <main class="auth-container">
+
+        <!-- LEFT BRANDING SECTION -->
+        <section class="auth-brand">
+
+            <nav class="auth-navbar">
+                <a href="../index.html" class="auth-logo">
+                    <span class="logo-icon">S</span>
+                    <span>SAFE<span class="logo-highlight">RIDE</span></span>
+                </a>
+
+                <a href="../index.html" class="back-home">
+                    <i data-lucide="arrow-up-right"></i>
+                    Back to Home
+                </a>
+            </nav>
+
+            <div class="auth-brand-content">
+
+                <div class="brand-label">
+                    <span class="status-dot"></span>
+                    YOUR CITY. YOUR WAY.
+                </div>
+
+                <h1>
+                    Move smarter.<br>
+                    <span>Live easier.</span>
+                </h1>
+
+                <p class="brand-description">
+                    Your everyday city companion. Book rides,
+                    order delicious food and send parcels —
+                    all from one platform.
+                </p>
+
+                <!-- SERVICE CARDS -->
+                <div class="service-showcase">
+
+                    <!-- RIDE -->
+                    <div class="showcase-card ride-card">
+
+                        <div class="showcase-top">
+                            <span class="service-number">01</span>
+                            <i data-lucide="bike"></i>
+                        </div>
+
+                        <div class="showcase-content">
+                            <h3>Ride</h3>
+                            <p>Bike · Auto · Car</p>
+                        </div>
+
+                        <div class="showcase-arrow">
+                            <i data-lucide="arrow-up-right"></i>
+                        </div>
+
+                    </div>
+
+                    <!-- FOOD -->
+                    <div class="showcase-card food-card">
+
+                        <div class="showcase-top">
+                            <span class="service-number">02</span>
+                            <i data-lucide="utensils"></i>
+                        </div>
+
+                        <div class="showcase-content">
+                            <h3>Food</h3>
+                            <p>Fresh food, delivered</p>
+                        </div>
+
+                        <div class="showcase-arrow">
+                            <i data-lucide="arrow-up-right"></i>
+                        </div>
+
+                    </div>
+
+                    <!-- PARCEL -->
+                    <div class="showcase-card parcel-card">
+
+                        <div class="showcase-top">
+                            <span class="service-number">03</span>
+                            <i data-lucide="package"></i>
+                        </div>
+
+                        <div class="showcase-content">
+                            <h3>Parcel</h3>
+                            <p>Send anything, anywhere</p>
+                        </div>
+
+                        <div class="showcase-arrow">
+                            <i data-lucide="arrow-up-right"></i>
+                        </div>
+
+                    </div>
+
+                </div>
+
+                <div class="brand-bottom">
+                    <div class="brand-feature">
+                        <i data-lucide="shield-check"></i>
+                        <span>Reliable service</span>
+                    </div>
+
+                    <div class="brand-feature">
+                        <i data-lucide="clock-3"></i>
+                        <span>Convenient booking</span>
+                    </div>
+
+                    <div class="brand-feature">
+                        <i data-lucide="map-pin"></i>
+                        <span>Across your city</span>
+                    </div>
+                </div>
+
+            </div>
+
+            <footer class="auth-brand-footer">
+                © 2026 Safe Ride. All rights reserved.
+            </footer>
+
+        </section>
+
+
+        <!-- RIGHT AUTHENTICATION SECTION -->
+        <section class="auth-form-section">
+
+            <div class="auth-form-wrapper">
+
+                <!-- MOBILE LOGO -->
+                <div class="auth-mobile-logo">
+                    <a href="../index.html" class="auth-logo">
+                        <span class="logo-icon">S</span>
+                        SAFE<span class="logo-highlight">RIDE</span>
+                    </a>
+                </div>
+
+
+                <!-- REGISTRATION PANEL -->
+                <div class="auth-panel active" id="registerPanel">
+
+                    <div class="form-heading">
+
+                        <span class="auth-tag">GET STARTED</span>
+
+                        <h2>Create your account</h2>
+
+                        <p class="auth-description">
+                            Join Safe Ride and experience convenient
+                            rides and deliveries.
+                        </p>
+
+                    </div>
+
+                    <form id="registerForm">
+
+                        <div class="auth-field">
+                            <label for="registerName">Full Name</label>
+
+                            <div class="input-wrapper">
+                                <i data-lucide="user"></i>
+                                <input
+                                    type="text"
+                                    id="registerName"
+                                    placeholder="Enter your full name"
+                                    minlength="2"
+                                    maxlength="100"
+                                    autocomplete="name"
+                                    required
+                                >
+                            </div>
+                        </div>
+
+
+                        <div class="auth-field">
+                            <label for="registerEmail">Email Address</label>
+
+                            <div class="input-wrapper">
+                                <i data-lucide="mail"></i>
+                                <input
+                                    type="email"
+                                    id="registerEmail"
+                                    placeholder="Enter your email"
+                                    autocomplete="email"
+                                    required
+                                >
+                            </div>
+                        </div>
+
+
+                        <div class="auth-field">
+                            <label for="registerPhone">Phone Number</label>
+
+                            <div class="input-wrapper">
+                                <i data-lucide="phone"></i>
+                                <input
+                                    type="tel"
+                                    id="registerPhone"
+                                    placeholder="Enter your mobile number"
+                                    minlength="10"
+                                    maxlength="15"
+                                    pattern="[0-9]{10,15}"
+                                    autocomplete="tel"
+                                    required
+                                >
+                            </div>
+                        </div>
+
+
+                        <div class="auth-field">
+                            <label for="registerAddress">Address</label>
+
+                            <div class="input-wrapper">
+                                <i data-lucide="map-pin"></i>
+                                <input
+                                    type="text"
+                                    id="registerAddress"
+                                    placeholder="Enter your address"
+                                    maxlength="255"
+                                    autocomplete="street-address"
+                                >
+                            </div>
+                        </div>
+
+
+                        <div class="auth-field">
+                            <label for="registerPassword">Password</label>
+
+                            <div class="input-wrapper">
+                                <i data-lucide="lock"></i>
+                                <input
+                                    type="password"
+                                    id="registerPassword"
+                                    placeholder="Create a password"
+                                    minlength="8"
+                                    maxlength="128"
+                                    autocomplete="new-password"
+                                    required
+                                >
+                            </div>
+                        </div>
+
+
+                        <div class="auth-field">
+                            <label for="confirmPassword">Confirm Password</label>
+
+                            <div class="input-wrapper">
+                                <i data-lucide="lock-keyhole"></i>
+                                <input
+                                    type="password"
+                                    id="confirmPassword"
+                                    placeholder="Confirm your password"
+                                    autocomplete="new-password"
+                                    required
+                                >
+                            </div>
+                        </div>
+
+
+                        <button
+                            type="submit"
+                            class="auth-submit-btn"
+                            id="registerButton"
+                        >
+                            Create Account
+                            <i data-lucide="arrow-right"></i>
+                        </button>
+
+                    </form>
+
+                    <div class="auth-switch">
+                        Already have an account?
+
+                        <button type="button" data-show="login">
+                            Sign In
+                        </button>
+                    </div>
+
+                    <p class="auth-terms">
+                        By continuing, you agree to our
+                        <a href="#">Terms of Service</a> and
+                        <a href="#">Privacy Policy</a>.
+                    </p>
+
+                </div>
+
+
+                <!-- OTP VERIFICATION PANEL -->
+                <div class="auth-panel" id="otpPanel">
+
+                    <div class="otp-heading-icon">
+                        <i data-lucide="mail-check"></i>
+                    </div>
+
+                    <span class="auth-tag">ACCOUNT SECURITY</span>
+
+                    <h2>Verify your email</h2>
+
+                    <p class="auth-description">
+                        Enter the six-digit verification code
+                        sent to your registered email address.
+                    </p>
+
+                    <p class="otp-email" id="otpEmailDisplay"></p>
+
+                    <form id="otpForm">
+
+                        <div class="auth-field">
+                            <label for="otpInput">Verification Code</label>
+
+                            <div class="input-wrapper">
+                                <i data-lucide="shield-check"></i>
+                                <input
+                                    type="text"
+                                    id="otpInput"
+                                    placeholder="Enter 6-digit OTP"
+                                    inputmode="numeric"
+                                    maxlength="6"
+                                    pattern="[0-9]{6}"
+                                    autocomplete="one-time-code"
+                                    required
+                                >
+                            </div>
+                        </div>
+
+                        <button
+                            type="submit"
+                            class="auth-submit-btn"
+                            id="verifyButton"
+                        >
+                            Verify Email
+                            <i data-lucide="arrow-right"></i>
+                        </button>
+
+                    </form>
+
+                    <div class="otp-resend-text">
+                        Didn't receive the code?
+
+                        <button type="button" id="resendOtpButton">
+                            Resend OTP
+                        </button>
+                    </div>
+
+                    <button
+                        type="button"
+                        class="auth-back-btn"
+                        data-show="register"
+                    >
+                        <i data-lucide="arrow-left"></i>
+                        Back to Registration
+                    </button>
+
+                </div>
+
+
+                <!-- LOGIN PANEL -->
+                <div class="auth-panel" id="loginPanel">
+
+                    <div class="form-heading">
+
+                        <span class="auth-tag">WELCOME BACK</span>
+
+                        <h2>Sign in to Safe Ride</h2>
+
+                        <p class="auth-description">
+                            Your next journey is just one sign-in away.
+                        </p>
+
+                    </div>
+
+                    <form id="loginForm">
+
+                        <div class="auth-field">
+                            <label for="loginEmail">Email Address</label>
+
+                            <div class="input-wrapper">
+                                <i data-lucide="mail"></i>
+                                <input
+                                    type="email"
+                                    id="loginEmail"
+                                    placeholder="Enter your email"
+                                    autocomplete="email"
+                                    required
+                                >
+                            </div>
+                        </div>
+
+
+                        <div class="auth-field">
+                            <label for="loginPassword">Password</label>
+
+                            <div class="input-wrapper">
+                                <i data-lucide="lock"></i>
+                                <input
+                                    type="password"
+                                    id="loginPassword"
+                                    placeholder="Enter your password"
+                                    autocomplete="current-password"
+                                    required
+                                >
+                            </div>
+                        </div>
+
+
+                        <button
+                            type="submit"
+                            class="auth-submit-btn"
+                            id="loginButton"
+                        >
+                            Sign In
+                            <i data-lucide="arrow-right"></i>
+                        </button>
+
+                    </form>
+
+                    <div class="auth-switch">
+                        New to Safe Ride?
+
+                        <button type="button" data-show="register">
+                            Create Account
+                        </button>
+                    </div>
+
+                </div>
+
+
+                <!-- API RESPONSE MESSAGE -->
+                <div
+                    id="authMessage"
+                    class="auth-message"
+                    role="status"
+                    aria-live="polite"
+                ></div>
+
+            </div>
+
+        </section>
+
+    </main>
+
+    <script>
+        lucide.createIcons();
+    </script>
+
+    <script src="../js/auth.js"></script>
+
+</body>
+</html>

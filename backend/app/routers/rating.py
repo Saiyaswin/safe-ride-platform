@@ -1,7 +1,7 @@
-
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy import func
 
 from app.database import get_db
 from app.core.dependencies import get_current_user
@@ -11,6 +11,7 @@ from app.models.partner import Partner
 from app.models.booking import Booking
 from app.models.rating import Rating
 from app.models.service import Service
+from app.models.notification import Notification
 
 from app.schemas.rating import RatingCreate, RatingResponse
 
@@ -29,25 +30,52 @@ def create_rating(
     db: Session = Depends(get_db)
 ):
     if current_user.role != "customer":
-        raise HTTPException(status_code=403, detail="Only customers can submit ratings")
+        raise HTTPException(
+            status_code=403,
+            detail="Only customers can submit ratings"
+        )
 
+    # Lock the booking row so simultaneous rating requests for the same
+    # booking are serialized before checking whether a rating already exists.
     booking = db.query(Booking).filter(
         Booking.booking_id == booking_id,
         Booking.user_id == current_user.user_id
-    ).first()
+    ).with_for_update().first()
 
     if not booking:
         raise HTTPException(status_code=404, detail="Booking not found")
 
     if booking.status != "completed":
-        raise HTTPException(status_code=400, detail="Only completed bookings can be rated")
+        raise HTTPException(
+            status_code=400,
+            detail="Only completed bookings can be rated"
+        )
+
+    if not booking.partner_id:
+        raise HTTPException(
+            status_code=400,
+            detail="This booking does not have an assigned partner"
+        )
+
+    partner = db.query(Partner).filter(
+        Partner.partner_id == booking.partner_id
+    ).first()
+
+    if not partner:
+        raise HTTPException(
+            status_code=404,
+            detail="Assigned partner not found"
+        )
 
     existing_rating = db.query(Rating).filter(
         Rating.booking_id == booking_id
     ).first()
 
     if existing_rating:
-        raise HTTPException(status_code=409, detail="This booking has already been rated")
+        raise HTTPException(
+            status_code=409,
+            detail="This booking has already been rated"
+        )
 
     new_rating = Rating(
         booking_id=booking.booking_id,
@@ -57,17 +85,37 @@ def create_rating(
         review=rating_data.review
     )
 
+    new_notification = Notification(
+        user_id=partner.user_id,
+        booking_id=booking.booking_id,
+        notification_type="rating_received",
+        title="New Customer Review",
+        message=(
+            f"You received a {rating_data.rating}-star rating "
+            f"for booking #{booking.booking_id}."
+        )
+    )
+
     db.add(new_rating)
+    db.add(new_notification)
 
     try:
         db.commit()
         db.refresh(new_rating)
+
     except IntegrityError:
         db.rollback()
-        raise HTTPException(status_code=409, detail="This booking has already been rated")
+        raise HTTPException(
+            status_code=409,
+            detail="This booking has already been rated"
+        )
+
     except Exception:
         db.rollback()
-        raise HTTPException(status_code=500, detail="Something went wrong while creating the rating")
+        raise HTTPException(
+            status_code=500,
+            detail="Something went wrong while creating the rating"
+        )
 
     return new_rating
 
@@ -82,7 +130,10 @@ def get_my_ratings(
     db: Session = Depends(get_db)
 ):
     if current_user.role != "customer":
-        raise HTTPException(status_code=403, detail="Only customers can view ratings")
+        raise HTTPException(
+            status_code=403,
+            detail="Only customers can view ratings"
+        )
 
     ratings = db.query(Rating).filter(
         Rating.user_id == current_user.user_id
@@ -118,7 +169,10 @@ def update_rating(
     db: Session = Depends(get_db)
 ):
     if current_user.role != "customer":
-        raise HTTPException(status_code=403, detail="Only customers can update ratings")
+        raise HTTPException(
+            status_code=403,
+            detail="Only customers can update ratings"
+        )
 
     existing_rating = db.query(Rating).filter(
         Rating.rating_id == rating_id,
@@ -134,9 +188,13 @@ def update_rating(
     try:
         db.commit()
         db.refresh(existing_rating)
+
     except Exception:
         db.rollback()
-        raise HTTPException(status_code=500, detail="Something went wrong while updating the rating")
+        raise HTTPException(
+            status_code=500,
+            detail="Something went wrong while updating the rating"
+        )
 
     return {
         "message": "Rating updated successfully",
@@ -159,7 +217,10 @@ def delete_rating(
     db: Session = Depends(get_db)
 ):
     if current_user.role != "customer":
-        raise HTTPException(status_code=403, detail="Only customers can delete ratings")
+        raise HTTPException(
+            status_code=403,
+            detail="Only customers can delete ratings"
+        )
 
     existing_rating = db.query(Rating).filter(
         Rating.rating_id == rating_id,
@@ -172,9 +233,13 @@ def delete_rating(
     try:
         db.delete(existing_rating)
         db.commit()
+
     except Exception:
         db.rollback()
-        raise HTTPException(status_code=500, detail="Something went wrong while deleting the rating")
+        raise HTTPException(
+            status_code=500,
+            detail="Something went wrong while deleting the rating"
+        )
 
     return {
         "message": "Rating deleted successfully",
@@ -195,14 +260,20 @@ def get_partner_reviews(
     db: Session = Depends(get_db)
 ):
     if current_user.role != "partner":
-        raise HTTPException(status_code=403, detail="Only partners can view partner reviews")
+        raise HTTPException(
+            status_code=403,
+            detail="Only partners can view partner reviews"
+        )
 
     partner = db.query(Partner).filter(
         Partner.user_id == current_user.user_id
     ).first()
 
     if not partner:
-        raise HTTPException(status_code=404, detail="Partner profile not found")
+        raise HTTPException(
+            status_code=404,
+            detail="Partner profile not found"
+        )
 
     query = (
         db.query(Rating, User, Booking, Service)
@@ -214,10 +285,10 @@ def get_partner_reviews(
 
     if service:
         service_filters = {
-    "ride": ["Bike Ride", "Auto Ride", "Cab Ride"],
-    "parcel": ["Parcel Delivery"],
-    "food": ["Food Delivery"]
-}
+            "ride": ["Bike Ride", "Auto Ride", "Cab Ride"],
+            "parcel": ["Parcel Delivery"],
+            "food": ["Food Delivery"]
+        }
 
         service_key = service.strip().lower()
 
@@ -228,7 +299,7 @@ def get_partner_reviews(
             )
 
         query = query.filter(
-         Service.service_name.in_(service_filters[service_key])
+            Service.service_name.in_(service_filters[service_key])
         )
 
     total_reviews = query.count()
@@ -274,36 +345,35 @@ def get_partner_rating_summary(
     db: Session = Depends(get_db)
 ):
     if current_user.role != "partner":
-        raise HTTPException(status_code=403, detail="Only partners can view rating summaries")
+        raise HTTPException(
+            status_code=403,
+            detail="Only partners can view rating summaries"
+        )
 
     partner = db.query(Partner).filter(
         Partner.user_id == current_user.user_id
     ).first()
 
     if not partner:
-        raise HTTPException(status_code=404, detail="Partner profile not found")
+        raise HTTPException(
+            status_code=404,
+            detail="Partner profile not found"
+        )
 
-    ratings = (
-        db.query(Rating, Service)
-        .join(Booking, Rating.booking_id == Booking.booking_id)
-        .join(Service, Booking.service_id == Service.service_id)
+    # Let the database calculate the overall count and average.
+    total, overall_average = (
+        db.query(
+            func.count(Rating.rating_id),
+            func.avg(Rating.rating)
+        )
         .filter(Rating.partner_id == partner.partner_id)
-        .all()
+        .one()
     )
-
-    total = len(ratings)
 
     service_summary = {
         "ride": {"total_reviews": 0, "average_rating": 0},
         "parcel": {"total_reviews": 0, "average_rating": 0},
         "food": {"total_reviews": 0, "average_rating": 0}
-    }
-
-
-    service_rating_values = {
-        "ride": [],
-        "parcel": [],
-        "food": []
     }
 
     service_name_mapping = {
@@ -314,31 +384,45 @@ def get_partner_rating_summary(
         "food delivery": "food"
     }
 
-    for rating, service_record in ratings:
-        service_name = service_record.service_name.strip().lower()
-
-        key = service_name_mapping.get(service_name)
-
-        if key:
-            service_rating_values[key].append(rating.rating)
-
-    for key, values in service_rating_values.items():
-        service_summary[key]["total_reviews"] = len(values)
-
-        if values:
-            service_summary[key]["average_rating"] = round(
-                sum(values) / len(values), 2
-            )
-
-
-    average_rating = (
-        round(sum(rating.rating for rating, service_record in ratings) / total, 2)
-        if total else 0
+    # Aggregate review counts and averages by service in the database.
+    service_results = (
+        db.query(
+            Service.service_name,
+            func.count(Rating.rating_id),
+            func.sum(Rating.rating)
+        )
+        .join(Booking, Rating.booking_id == Booking.booking_id)
+        .join(Service, Booking.service_id == Service.service_id)
+        .filter(Rating.partner_id == partner.partner_id)
+        .group_by(Service.service_name)
+        .all()
     )
+
+    # Multiple service names belong to the same category (e.g. bike,
+    # auto and cab all belong to ride), so combine their counts and sums
+    # before calculating each category's average.
+    service_totals = {"ride": 0, "parcel": 0, "food": 0}
+    service_rating_sums = {"ride": 0, "parcel": 0, "food": 0}
+
+    for service_name, review_count, rating_sum in service_results:
+        summary_key = service_name_mapping.get(service_name.strip().lower())
+
+        if summary_key:
+            service_totals[summary_key] += review_count
+            service_rating_sums[summary_key] += rating_sum or 0
+
+    for key in service_summary:
+        service_summary[key]["total_reviews"] = service_totals[key]
+        if service_totals[key]:
+            service_summary[key]["average_rating"] = round(
+                service_rating_sums[key] / service_totals[key], 2
+            )
+        else:
+            service_summary[key]["average_rating"] = 0
 
     return {
         "partner_id": partner.partner_id,
         "total_reviews": total,
-        "average_rating": average_rating,
+        "average_rating": round(float(overall_average), 2) if total else 0,
         "service_summary": service_summary
     }
